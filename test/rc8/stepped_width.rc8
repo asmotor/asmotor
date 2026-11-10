@@ -1,59 +1,48 @@
 ; Stepped-width goldens: every 16-bit indirect/stepped form.
-; A stepped access advances its pointer by the access width (16-bit -> +/-2);
-; plain = 0, post-increment = +2, pre-decrement = -2.  Little-endian: the low
+; A stepped access advances its pointer by the access width (16-bit -> +2);
+; plain = 0, post-increment = +2 - pre-decrement left the ISA, so no form here
+; walks down.  A plain byte access through a general pair is synthesized too.
+; Little-endian: the low
 ; byte is always accessed first.  r16 = BC/DE/HL; FT is handled separately.
 
 	SECTION "FamilyB",CODE
 ; Family B: FT is the pointer, data is a pair.
 	ld	bc,(ft)
 	ld	bc,(ft+)
-	ld	bc,(-ft)
 	ld	(ft),bc
 	ld	(ft+),bc
-	ld	(-ft),bc
 	ld	hl,(ft)
 	ld	hl,(ft+)
-	ld	hl,(-ft)
 	ld	(ft),hl
 	ld	(ft+),hl
-	ld	(-ft),hl
 
 	SECTION "FamilyA",CODE
 ; Family A: a pair is the pointer, FT is the data.
 	ld	ft,(bc)
 	ld	ft,(bc+)
-	ld	ft,(-bc)
 	ld	(bc),ft
 	ld	(bc+),ft
-	ld	(-bc),ft
 	ld	ft,(hl)
 	ld	ft,(hl+)
-	ld	ft,(-hl)
 	ld	(hl),ft
 	ld	(hl+),ft
-	ld	(-hl),ft
 
 	SECTION "ByteFT",CODE
 ; Byte stepped through FT: step = width (1), always synthesized - the native
 ; stepped block steps the general pairs, so B-L are the plain access plus
-; ADD FT,1 (or ADD FT,-1 first).  The hub bytes are rejected here: a load
+; ADD FT,1.  The hub bytes are rejected here: a load
 ; writes the half of the pointer it steps, and a hub-byte store has no plain
 ; form to step from (plain ld f,(ft) is still valid).
 	ld	b,(ft+)
 	ld	l,(ft+)
 	ld	(ft+),b
 	ld	(ft+),l
-	ld	b,(-ft)
-	ld	(-ft),b
 
 	SECTION "IO",CODE
 ; LIO/LCO step by width too, but have no native stepped opcode -> synthesized.
 	lio	ft,(bc)
 	lio	ft,(bc+)
-	lio	ft,(-bc)
 	lio	(bc),ft
 	lio	(bc+),ft
-	lio	(-bc),ft
 	lco	ft,(bc)
 	lco	ft,(bc+)
-	lco	ft,(-bc)

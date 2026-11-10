@@ -1,0 +1,15 @@
+; Pre-decrement left the ISA: stepped accesses only step up, so `(-R16)` and
+; `(-FT)` are no longer addressing modes.  They still parse, which is why the
+; complaint is about the operand rather than about an undefined symbol.
+
+	SECTION "PreDec",CODE
+
+	ld	t,(-bc)
+	ld	(-bc),t
+	ld	ft,(-de)
+	ld	(-de),ft
+	ld	b,(-ft)
+	ld	(-ft),b
+	lio	t,(-hl)
+	lio	(-hl),t
+	lco	t,(-hl)

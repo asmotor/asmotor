@@ -28,35 +28,29 @@ Synthesized instructions are safe sequences with no unintended side effects. The
 | ADD FT,FT (or `ADD FT`) | `LS FT,1` |
 | SUB R,imm | `ADD R,-imm` |
 | LD R16,imm | Two 8 bit loads, with a 3 byte optimization: `EXT` if the value is sign-extendable, `LD F,T` if both bytes are equal |
+| LD T,(R16) | `LD T,(R16+)` / `ADD R16,-1` |
+| LD (R16),T | `LD (R16+),T` / `ADD R16,-1` |
 | LD FT,(R16) | `LD T,(R16+)` / `LD F,(R16+)` / `ADD R16,-2` |
 | LD (R16),FT | `LD (R16+),T` / `LD (R16+),F` / `ADD R16,-2` |
 | LD FT,(R16+) | `LD T,(R16+)` / `LD F,(R16+)` |
 | LD (R16+),FT | `LD (R16+),T` / `LD (R16+),F` |
-| LD FT,(-R16) | `ADD R16,-2` / `LD T,(R16+)` / `LD F,(R16+)` / `ADD R16,-2` |
-| LD (-R16),FT | `ADD R16,-2` / `LD (R16+),T` / `LD (R16+),F` / `ADD R16,-2` |
-| LD T,(-R16) | `ADD R16,-1` / `LD T,(R16)` |
-| LD (-R16),T | `ADD R16,-1` / `LD (R16),T` |
 | LD R16,(FT) | `EXG FT,R16` / `LD T,(R16+)` / `LD F,(R16+)` / `EXG FT,R16` / `ADD FT,-2` |
 | LD (FT),R16 | `EXG FT,R16` / `LD (R16+),T` / `LD (R16+),F` / `EXG FT,R16` / `ADD FT,-2` |
 | LD R16,(FT+) | `EXG FT,R16` / `LD T,(R16+)` / `LD F,(R16+)` / `EXG FT,R16` |
 | LD (FT+),R16 | `EXG FT,R16` / `LD (R16+),T` / `LD (R16+),F` / `EXG FT,R16` |
-| LD R16,(-FT) | `ADD FT,-2` / `EXG FT,R16` / `LD T,(R16+)` / `LD F,(R16+)` / `EXG FT,R16` / `ADD FT,-2` |
-| LD (-FT),R16 | `ADD FT,-2` / `EXG FT,R16` / `LD (R16+),T` / `LD (R16+),F` / `EXG FT,R16` / `ADD FT,-2` |
-| LD R8,(FT+) | `LD R8,(FT)` / `ADD FT,1` (`R8` = `B`/`C`/`D`/`E`/`H`/`L`) |
-| LD (FT+),R8 | `LD (FT),R8` / `ADD FT,1` (`R8` as above) |
-| LD R8,(-FT) | `ADD FT,-1` / `LD R8,(FT)` (`R8` as above) |
-| LD (-FT),R8 | `ADD FT,-1` / `LD (FT),R8` (`R8` as above) |
-| LIO FT,(R16) | `LIO T,(R16)` / `ADD R16,1` / `EXG F,T` / `LIO T,(R16)` / `ADD R16,-1` / `EXG F,T` |
-| LIO (R16),FT | `LIO (R16),T` / `ADD R16,1` / `EXG F,T` / `LIO (R16),T` / `ADD R16,-1` / `EXG F,T` |
-| LIO FT,(R16+) | `LIO T,(R16)` / `ADD R16,1` / `EXG F,T` / `LIO T,(R16)` / `ADD R16,1` / `EXG F,T` |
-| LIO (R16+),FT | `LIO (R16),T` / `ADD R16,1` / `EXG F,T` / `LIO (R16),T` / `ADD R16,1` / `EXG F,T` |
-| LIO FT,(-R16) | `ADD R16,-2` / `LIO T,(R16)` / `ADD R16,1` / `EXG F,T` / `LIO T,(R16)` / `ADD R16,-1` / `EXG F,T` |
-| LIO (-R16),FT | `ADD R16,-2` / `LIO (R16),T` / `ADD R16,1` / `EXG F,T` / `LIO (R16),T` / `ADD R16,-1` / `EXG F,T` |
-| LCO FT,(R16) | `LCO T,(R16)` / `ADD R16,1` / `EXG F,T` / `LCO T,(R16)` / `ADD R16,-1` / `EXG F,T` |
-| LCO FT,(R16+) | `LCO T,(R16)` / `ADD R16,1` / `EXG F,T` / `LCO T,(R16)` / `ADD R16,1` / `EXG F,T` |
-| LCO FT,(-R16) | `ADD R16,-2` / `LCO T,(R16)` / `ADD R16,1` / `EXG F,T` / `LCO T,(R16)` / `ADD R16,-1` / `EXG F,T` |
-| LCO T,(R16+) | `LCO T,(R16)` / `ADD R16,1` |
-| LCO T,(-R16) | `ADD R16,-1` / `LCO T,(R16)` |
+| LD R8,(FT) | `LD R8,(FT+)` / `ADD FT,-1` (`R8` = `B`/`C`/`D`/`E`/`H`/`L`) |
+| LD (FT),R8 | `LD (FT+),R8` / `ADD FT,-1` (`R8` as above) |
+| LIO T,(R16) | `LIO T,(R16+)` / `ADD R16,-1` |
+| LIO (R16),T | `LIO (R16+),T` / `ADD R16,-1` |
+| LCO T,(R16) | `LCO T,(R16+)` / `ADD R16,-1` |
+| LIO T,(FT+) | `LIO T,(FT)` / `ADD FT,1` (the `$34` cell does not step) |
+| LCO T,(FT+) | `LCO T,(FT)` / `ADD FT,1` (the `$0C` cell does not step) |
+| LIO FT,(R16) | `LIO T,(R16+)` / `EXG F,T` / `LIO T,(R16+)` / `ADD R16,-2` / `EXG F,T` |
+| LIO (R16),FT | `LIO (R16+),T` / `EXG F,T` / `LIO (R16+),T` / `ADD R16,-2` / `EXG F,T` |
+| LIO FT,(R16+) | `LIO T,(R16+)` / `EXG F,T` / `LIO T,(R16+)` / `EXG F,T` |
+| LIO (R16+),FT | `LIO (R16+),T` / `EXG F,T` / `LIO (R16+),T` / `EXG F,T` |
+| LCO FT,(R16) | `LCO T,(R16+)` / `EXG F,T` / `LCO T,(R16+)` / `ADD R16,-2` / `EXG F,T` |
+| LCO FT,(R16+) | `LCO T,(R16+)` / `EXG F,T` / `LCO T,(R16+)` / `EXG F,T` |
 | EXG R16,R16 | Three `EXG` via FT (neither operand is FT) |
 | ADD/SUB/AND/OR/XOR R8,R8 (dest = F) | `EXG F,T` / `OP T,R8` / `EXG F,T` (see [register-to-register ALU](#register-to-register-alu)) |
 | ADD/SUB R16,R16 (dest ≠ FT) | `EXG R16,FT` / `OP FT,R16` / `EXG R16,FT` (see [register-to-register ALU](#register-to-register-alu)) |
@@ -73,13 +67,13 @@ Synthesized instructions are safe sequences with no unintended side effects. The
 | POP R16/R16 | See [register lists](#register-lists) |
 | SWAP R16/R16 | See [register lists](#register-lists) |
 
-**Stepped access advances by the access width.** A post-increment or pre-decrement access moves its pointer by the number of bytes it touches: an 8-bit access (`LD T,(R16+)`, `LD R8,(FT+)`, …) by 1, a 16-bit access (`LD FT,(R16+)`, `LD R16,(FT+)`, …) by 2. Plain `(R16)` / `(FT)` forms do not move the pointer. The 16-bit forms above therefore step by 2, and little-endian order makes the low byte the first access. Two native steps always leave the pointer two above where they started, so every form except the post-increment walks it back with `ADD R16,-2` / `ADD FT,-2`, and the pre-decrement walks it down by 2 first. Only `CMP` writes the condition flags, so these `ADD`s and the native stepped accesses leave them untouched; the FT-as-data forms borrow the pointer through `EXG FT,R16`, and a store keeps its value in the borrowed pair across the swap.
+**Stepped access advances by the access width.** A post-increment access moves its pointer by the number of bytes it touches: an 8-bit access (`LD T,(R16+)`, `LD R8,(FT+)`, `LIO (R16+),T`, `LCO T,(R16+)`, …) by 1, a 16-bit access (`LD FT,(R16+)`, `LD R16,(FT+)`, …) by 2. Pre-decrement is gone: stepped accesses only step up. A *plain byte* access is the native step plus a walk back — `LD T,(R16)` = `LD T,(R16+)` / `ADD R16,-1`, and since 2026-11-12 the same for the FT pointer: `LD R8,(FT)` = `LD R8,(FT+)` / `ADD FT,-1` — and since 2026-11-13 the same for the I/O byte rows: `LIO (R16),T` = `LIO (R16+),T` / `ADD R16,-1`, likewise `LIO T,(R16)` and `LCO T,(R16)` — so no plain byte access through a *general* byte register or a device is one instruction any more. Only two kinds of byte access keep a single native cell: the hub-byte loads `LD F,(FT)` / `LD T,(FT)` (now at `$28`/`$29`, the cells the LIO/LCO pair rows left when they gained the step), because their data byte can never ride the pointer the row steps, and the two FT *exception* cells `LCO T,(FT)` (`$0C`) / `LIO T,(FT)` (`$34`), where the loaded byte *is* `T` — half of the very pointer — so those never step. The 16-bit forms therefore step by 2, and little-endian order makes the low byte the first access. Two native steps always leave the pointer two above where they started, so the plain word form walks it back with `ADD R16,-2` / `ADD FT,-2`. Only `CMP` and `TST` write the condition codes, and neither the pointer bump nor those walk-back `ADD`s are one of them — but an access that moves `F` replaces the flags by definition, and every 16-bit stepped form ends in `LD F,(R16+)`, so a stepped *word* access destroys the condition codes; keep the test on the far side of it. The FT-as-data forms borrow the pointer through `EXG FT,R16`, and a store keeps its value in the borrowed pair across the swap.
 
 `JAL addr` also serves as the long-jump form when a `J addr` target is outside the signed 8-bit range (−128 to +127 bytes). It has the same code size and execution time as `LD HL,addr` / `J (HL)`, but leaves HL holding the return address; use it only where HL is dead across the jump. With the usual `/CC` suffix (`JAL/NE addr`) it becomes a conditional absolute jump; HL is clobbered only when the branch is taken.
 
-The following are native instructions, not synthesized: `LD T,(R16)`, `LD (R16),T`, `LD T,(FT)`, `LD (FT),T`, `LD R8,(FT)`, `LD (FT),R8`, `LD T,(R16+)`, `LD (R16+),T`, `LD F,(R16+)`, `LD (R16+),F` (the stepped-byte block `$11-$13` / `$15-$17` / `$19-$1B` / `$1D-$1F`: the data byte is always a hub byte — `T` or `F` — and the stepped pointer is always `BC`, `DE` or `HL`; `FT` there is illegal, the byte would land inside the pointer being stepped), `LD R8,T`, `LD T,R8`, `LD R16,FT`, `LD FT,R16`, `EXG F,T`, `EXG R16,FT`, `J addr`, `J/CC addr`, `J (R16)`, `JAL (R16)`, `DJ R8,addr`, `LS/RS/RSA R,imm`, `PICK R16,imm`, `STOW R16,imm` (all four pairs), `SYS imm`, `NEG T`, `NEG FT`, `NOT F`.
+The following are native instructions, not synthesized: `LD F,(FT)` / `LD T,(FT)` (`$28`/`$29`, the plain hub-byte loads — the cells the LIO/LCO pair rows left when they gained the step on 2026-11-13), `LD R8,(FT+)`, `LD (FT+),R8` (the stepping FT rows `$22-$27`/`$2A-$2F`, `R8` = `B`/`C`/`D`/`E`/`H`/`L`), `LD T,(R16+)`, `LD (R16+),T`, `LD F,(R16+)`, `LD (R16+),F` (the stepped-byte block `$11-$13` / `$15-$17` / `$19-$1B` / `$1D-$1F`: the data byte is always a hub byte — `T` or `F` — and the stepped pointer is always `BC`, `DE` or `HL`; `FT` there is illegal, the byte would land inside the pointer being stepped), `LCO T,(FT)` (`$0C`) and `LCO T,(R16+)` (`$0D-$0F`, the stepped code-load row — the pair rows step, the FT cell does not: the loaded byte is `T`), `LIO (R16+),T` (`$31-$33`, the stepped I/O store row; `$30` is `NOT F` and there is no `(FT)` store), `LIO T,(FT)` (`$34`) and `LIO T,(R16+)` (`$35-$37`, the stepped I/O load row, same FT exception), `LD R8,T`, `LD T,R8`, `LD R16,FT`, `LD FT,R16`, `EXG F,T`, `EXG R16,FT`, `J addr`, `J/CC addr`, `J (R16)`, `JAL (R16)`, `DJ R8,addr`, `LS/RS/RSA R,imm`, `PICK R16,imm`, `STOW R16,imm` (all four pairs), `SYS imm`, `NEG T`, `NEG FT`, `NOT F`.
 
-A hub byte through a *stepped FT* pointer is neither native nor synthesizable: `LD F,(FT+)` / `LD T,(FT+)` would write the half of the pointer they step, and `LD (FT+),F` / `LD (FT+),T` have no plain form to step from (`LD (FT),F` / `LD (FT),T` are not native), so all four — and the same four with `(-FT)` — are operand errors. Take the native step through a general pair instead. There is likewise no byte exchange through `T`: `EXG T,R8` is not part of the instruction set (its old opcodes now sit in the stepped-byte `LD` block), so `exg b`, `exg t,b` and `exg b,c` are operand errors. Swap bytes with `LD` through the hub, or exchange a whole pair with `EXG FT,R16`.
+A hub byte through a *stepped FT* pointer is neither native nor synthesizable: `LD F,(FT+)` / `LD T,(FT+)` would write the half of the pointer they step, and `LD (FT+),F` / `LD (FT+),T` have no plain form to step from (`LD (FT),F` / `LD (FT),T` are not native), so all four are operand errors. Take the native step through a general pair instead. There is likewise no byte exchange through `T`: `EXG T,R8` is not part of the instruction set (its old opcodes now sit in the stepped-byte `LD` block), so `exg b`, `exg t,b` and `exg b,c` are operand errors. Swap bytes with `LD` through the hub, or exchange a whole pair with `EXG FT,R16`.
 
 ### Expansion cost and ranking
 
@@ -89,16 +83,12 @@ Every native instruction costs 4 cycles. Ranked by how many native instructions 
 |---|------|-------|--------|-------|
 | 1 | `LD FT,(R16+)` / `LD (R16+),FT` | 2 | 8 | Two native stepped bytes — the cheapest 16-bit access |
 | 2 | `LD FT,(R16)` / `LD (R16),FT` | 3 | 12 | Pair-pointer plain (walks the pointer back with `ADD R16,-2`) |
-| 3 | `LD FT,(-R16)` / `LD (-R16),FT` | 4 | 16 | Pair-pointer pre-decrement (walk down, then back) |
-| 3 | `LD R16,(FT+)` / `LD (FT+),R16` | 4 | 16 | FT pointer via the `EXG FT,R16` borrow dance |
-| 5 | `LD R16,(FT)` / `LD (FT),R16` | 5 | 20 | Borrow dance plus pointer restore |
-| 6 | `LD R16,(-FT)` / `LD (-FT),R16` | 6 | 24 | Borrow dance plus two pointer walks |
-| 7 | `LIO` / `LCO` word, plain or post-inc `(R16)`/`(R16+)` | 6 | 24 | No native stepped I/O opcode; word through a pair only |
-| 8 | `LIO` / `LCO` word, pre-dec `(-R16)` | 7 | 28 | |
-| — | byte: `LD T,(R16)` / `LD (R16),T` / `LD R8,(FT)` / `LD (FT),R8` / `LD T,(R16+)` / `LD (R16+),T` / `LD F,(R16+)` / `LD (R16+),F` | 1 | 4 | native |
-| — | byte: `LD R8,(FT+)` / `LD (FT+),R8` / `LD T,(-R16)` / `LD R8,(-FT)` … | 2 | 8 | the synthesized steppers |
+| 3 | `LD R16,(FT+)` / `LD (FT+),R16` | 4 | 16 | FT pointer via the `EXG FT,R16` borrow dance; same cost as `LIO` / `LCO` word post-inc `(R16+)` (two stepped byte I/O cells + an `EXG F,T` dance, word through a pair only) |
+| 4 | `LD R16,(FT)` / `LD (FT),R16` | 5 | 20 | Borrow dance plus pointer restore; same cost as `LIO` / `LCO` word plain `(R16)` (plus the pointer walk-back) |
+| — | byte: `LD F,(FT)` / `LD T,(FT)` / `LD R8,(FT+)` / `LD (FT+),R8` / `LD T,(R16+)` / `LD (R16+),T` / `LD F,(R16+)` / `LD (R16+),F` / `LCO T,(FT)` / `LCO T,(R16+)` / `LIO T,(FT)` / `LIO T,(R16+)` / `LIO (R16+),T` | 1 | 4 | native |
+| — | byte: `LD T,(R16)` / `LD (R16),T` / `LD R8,(FT)` / `LD (FT),R8` / `LCO T,(R16)` / `LIO T,(R16)` / `LIO (R16),T` / `LCO T,(FT+)` / `LIO T,(FT+)` | 2 | 8 | the synthesized steppers — a plain byte access is the native step plus a walk back |
 
-Surprises worth knowing: **post-increment is cheaper than plain** for the same pointer (`LD FT,(R16+)` = 2 < `LD FT,(R16)` = 3) because the plain form must walk the pointer back — so when the pointer's end value is dead or compensable, `(R16+)` is both shorter and faster; **`BC`/`DE`/`HL` are the cheap pointers and `FT` is the expensive one** (a stepped word costs 2 through a pair, 4 through `FT`, because the native stepped-byte block steps general pairs and `FT` has to be borrowed through `EXG FT,R16`), though plain byte access through `FT` is still a single instruction; **pre-decrement is the costliest** stepping mode, since it adds a walk on top of the access; and **`LIO`/`LCO` word accesses cost more than `LD`** because there is no native stepped I/O opcode.
+Surprises worth knowing: **post-increment is cheaper than plain** for the same pointer (`LD FT,(R16+)` = 2 < `LD FT,(R16)` = 3, and even a byte: `LD T,(R16+)` = 1 < `LD T,(R16)` = 2, and likewise for the I/O and code byte rows since 2026-11-13) because the plain form must walk the pointer back — so when the pointer's end value is dead or compensable, `(R16+)` is both shorter and faster; **`BC`/`DE`/`HL` are the cheap pointers and `FT` is the expensive one** (a stepped word costs 2 through a pair, 4 through `FT`, because the native stepped-byte block steps general pairs and `FT` has to be borrowed through `EXG FT,R16`), though plain byte access through `FT` is still a single instruction — one of the handful of one-instruction byte accesses left (the hub-byte loads and the two FT exception cells); and **`LIO`/`LCO` word accesses cost more than `LD`** even though the byte I/O cells step natively — the word is still two byte-wide accesses plus an `EXG F,T` dance, where the LD word forms ride the pointer itself.
 
 ### Register-to-register ALU
 

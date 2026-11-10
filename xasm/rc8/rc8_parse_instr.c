@@ -65,9 +65,12 @@
 #define MODE_REG_16BIT_BCDEHL         (MODE_REG_BC | MODE_REG_DE | MODE_REG_HL)
 #define MODE_IND_16BIT                (MODE_IND_FT | MODE_IND_BC | MODE_IND_DE | MODE_IND_HL)
 #define MODE_IND_16BIT_BCDEHL         (MODE_IND_BC | MODE_IND_DE | MODE_IND_HL)
-#define MODE_IND_16BIT_INC_DEC        (MODE_IND_FT_POST_INC | MODE_IND_BCDEHL_POST_INC | MODE_IND_FT_PRE_DEC | MODE_IND_BCDEHL_PRE_DEC)
-#define MODE_IND_16BIT_FT_INC_DEC     (MODE_IND_FT_POST_INC | MODE_IND_FT_PRE_DEC)
-#define MODE_IND_16BIT_BCDEHL_INC_DEC (MODE_IND_BCDEHL_POST_INC | MODE_IND_BCDEHL_PRE_DEC)
+/* Stepped accesses only step up: pre-decrement has no encoding.  The operand
+   forms still parse, so a source file using one is told which operand it
+   used instead of being blamed with an undefined symbol, but no encoder
+   accepts the mode, so every use ends as an operand error. */
+#define MODE_IND_16BIT_PRE_DEC        (MODE_IND_FT_PRE_DEC | MODE_IND_BCDEHL_PRE_DEC)
+#define MODE_IND_16BIT_POST_INC       (MODE_IND_FT_POST_INC | MODE_IND_BCDEHL_POST_INC)
 
 typedef enum {
 	// These must be in the same order as the tokens and end with CC_ALWAYS
@@ -211,15 +214,17 @@ ensureSource(SAddressingMode** destination, SAddressingMode** source) {
 	}
 }
 
-// Native byte accesses.  `r8` is the byte-register index (B=2 .. L=7) for the
-// plain FT-indirect opcodes; the stepped block ($10-$1F) moves hub bytes only:
-// `p` is the 16-bit pair index (BC=1 .. HL=3), never FT.  These emit the
-// hardware stepped-byte opcodes ($10-$13 store T, $14-$17 load T, $18-$1B
-// store F, $1C-$1F load F) and EXG FT,r16 ($C9-$CB), EXG T,F ($10) directly.
+// Native byte accesses.  The FT rows step: `r8` is the
+// byte-register index (B=2 .. L=7) for the stepped FT-indirect opcodes
+// ($20-$27 store, $2A-$2F load); the general-pair stepped block ($10-$1F)
+// moves hub bytes only: `p` is the 16-bit pair index (BC=1 .. HL=3), never
+// FT.  These emit the hardware stepped-byte opcodes ($10-$13 store T,
+// $14-$17 load T, $18-$1B store F, $1C-$1F load F) and EXG FT,r16
+// ($C9-$CB), EXG T,F ($10) directly.
 static void
-emit_LD_r8_FT(uint8_t r8) { sect_OutputConst8(0x28 | r8); }      // LD r8,(FT)
+emit_LD_r8_FTstep(uint8_t r8) { sect_OutputConst8(0x28 | r8); }   // LD r8,(FT+)
 static void
-emit_LDmemFT_r8(uint8_t r8) { sect_OutputConst8(0x20 | r8); }    // LD (FT),r8
+emit_LDmemFTstep_r8(uint8_t r8) { sect_OutputConst8(0x20 | r8); } // LD (FT+),r8
 static void
 emit_LD_T_r16inc(uint8_t p) { sect_OutputConst8(0x14 | p); }     // LD T,(R16+)
 static void
@@ -239,16 +244,13 @@ emit_ADD_r16(uint8_t p, int8_t n) { sect_OutputConst8(0x9C | p); sect_OutputCons
 // address, the data is the BC/DE/HL pair `p`.  The pair is borrowed:
 // `exg ft,p` lends the pointer to the pair and parks the data in the hub,
 // the two native hub-byte stepped accesses run through it, and `exg ft,p`
-// returns the stepped pointer and the loaded value.  `step` is 0 (plain),
-// +2 (post-inc) or -2 (pre-dec).  The two steps always leave the borrowed
-// pair two above where the access started, so every form but the
-// post-increment walks FT back by 2 after the swap (the pre-decrement walks
-// it down by 2 first as well, to reach the word below the pointer).  Only
+// returns the stepped pointer and the loaded value.  `step` is 0 (plain) or
+// +2 (post-increment).  The two steps always leave the borrowed
+// pair two above where the access started, so the plain form walks FT back by
+// 2 after the swap.  Only
 // those ADDs touch the ALU, and they leave the flags alone.
 static void
 synth_word_via_ft(uint8_t p, bool isStore, int8_t step) {
-	if (step == -2)
-		emit_ADD_FT(-2);         // reach the word below the pointer
 	emit_EXG_FT_r16(p);          // load: FT = pointer, p = old FT
 	                             // store: FT = value, p = pointer
 	if (isStore) {
@@ -265,13 +267,10 @@ synth_word_via_ft(uint8_t p, bool isStore, int8_t step) {
 
 // Synthesized word (16-bit) load/store through a BC/DE/HL pair pointer: the
 // pair is the address and FT is the data - two native hub-byte stepped
-// accesses, low byte first.  `step` is 0 / +2 / -2; as in the FT-pointer
-// form, anything but the post-increment walks the pointer back by 2
-// afterwards, and the pre-decrement also walks it down by 2 beforehand.
+// accesses, low byte first.  `step` is 0 / +2; as in the FT-pointer
+// form, the plain form walks the pointer back by 2 afterwards.
 static void
 synth_word_via_r16(uint8_t p, bool isStore, int8_t step) {
-	if (step == -2)
-		emit_ADD_r16(p, -2);
 	if (isStore) {
 		emit_LDmemr16inc_T(p);   // [p]   = T,   p += 1
 		emit_LDmemr16inc_F(p);   // [p+1] = F,   p += 1
@@ -280,34 +279,22 @@ synth_word_via_r16(uint8_t p, bool isStore, int8_t step) {
 		emit_LD_F_r16inc(p);     // F = [p+1], p += 1
 	}
 	if (step != 2)
-		emit_ADD_r16(p, -2);     // land p at base (plain) / base-2 (pre-dec)
+		emit_ADD_r16(p, -2);     // land p at base
 }
 
-// Synthesized word (16-bit) I/O through a BC/DE/HL pair pointer: there is no
-// native stepped I/O opcode, so the word is two single-byte I/O accesses
-// through the pair pointer `*ptr`, low byte first, with explicit ADDs to
-// walk it.  `io` is the byte I/O base (LD T,(p) / LD (p),T form); `step` is
-// 0 / +2 / -2.  A store preserves FT via EXG F,T.
+// Synthesized word (16-bit) I/O through a BC/DE/HL pair pointer: the word is
+// two native stepped byte-I/O accesses through the pair pointer `*ptr`, low
+// byte first; the byte cells step natively.  `io` is
+// the byte I/O base (LD T,(p) / LD (p),T form); `step` is 0 / +2.  A store
+// preserves FT via EXG F,T.
 static void
 synth_io16_via_r16(SAddressingMode* ptr, uint8_t io, bool isStore, int8_t step) {
-	if (step == -2) {
-		emit_opcode_reg(0x9C, ptr);
-		sect_OutputConst8(-2);
-	}
-	emit_opcode_reg(io, ptr); // low  = [p] (or [p] = low)
-	emit_opcode_reg(0x9C, ptr);
-	sect_OutputConst8(1);
-	sect_OutputConst8(0x10); // EXG F,T
-	emit_opcode_reg(io, ptr); // high = [p+1] (or [p+1] = high)
+	emit_opcode_reg(io, ptr); // low  = [p] (or [p] = low), p += 1
+	sect_OutputConst8(0x10);  // EXG F,T
+	emit_opcode_reg(io, ptr); // high = [p+1] (or [p+1] = high), p += 1
 	if (step == 0) {
 		emit_opcode_reg(0x9C, ptr);
-		sect_OutputConst8(-1);
-	} else if (step == -2) {
-		emit_opcode_reg(0x9C, ptr);
-		sect_OutputConst8(-1); // land p at orig-2
-	} else {
-		emit_opcode_reg(0x9C, ptr);
-		sect_OutputConst8(1); // post-inc: p ends at orig+2
+		sect_OutputConst8(-2); // plain: land p at base (+2 leaves it stepped)
 	}
 	sect_OutputConst8(0x10); // EXG F,T (restore FT on a store)
 	(void)isStore;
@@ -318,8 +305,9 @@ encode_mem(uint8_t ld_t_hl, uint8_t ld_hl_t, uint8_t ld_r_ft, uint8_t ld_ft_r, E
                 SAddressingMode* destination, SAddressingMode* source) {
 	// The native stepped byte block ($10-$1F): a hub byte (T or F) through a
 	// BC/DE/HL pointer.  These are native encodings, so they assemble even
-	// with synthesized instructions switched off; only LD has them (LIO/LCO
-	// have no stepped I/O opcode and stay synthesized).
+	// with synthesized instructions switched off; only LD reaches this block
+	// (LIO/LCO handle their byte forms in their own encoders, the stepped
+	// I/O cells having gone native with lco-step).
 	if (isLD && destination->mode == MODE_REG_T && (source->mode & MODE_IND_BCDEHL_POST_INC)) {
 		emit_LD_T_r16inc(source->registerIndex);
 		return true;
@@ -331,6 +319,18 @@ encode_mem(uint8_t ld_t_hl, uint8_t ld_hl_t, uint8_t ld_r_ft, uint8_t ld_ft_r, E
 		return true;
 	} else if (isLD && (destination->mode & MODE_IND_BCDEHL_POST_INC) && source->mode == MODE_REG_F) {
 		emit_LDmemr16inc_F(destination->registerIndex);
+		return true;
+	} else if (isLD && ld_r_ft != 0xFF && (destination->mode & MODE_REG_8BIT_BCDEHL) && source->mode == MODE_IND_FT_POST_INC) {
+		// LD r8,(FT+) - the stepped load row ($2A-$2F), native.  The hub
+		// bytes have no cell here: the
+		// loaded byte would be a half of the very pointer the step installs,
+		// so they sit in the plain-access cells $28/$29 above.
+		emit_LD_r8_FTstep(destination->registerIndex);
+		return true;
+	} else if (isLD && ld_ft_r != 0xFF && destination->mode == MODE_IND_FT_POST_INC && (source->mode & MODE_REG_8BIT_BCDEHL)) {
+		// LD (FT+),r8 - the stepped store row ($22-$27), same story: $20/$21
+		// are illegal, a hub byte cannot ride the pointer it steps.
+		emit_LDmemFTstep_r8(source->registerIndex);
 		return true;
 	}
 
@@ -358,50 +358,12 @@ encode_mem(uint8_t ld_t_hl, uint8_t ld_hl_t, uint8_t ld_r_ft, uint8_t ld_ft_r, E
 		else
 			synth_io16_via_r16(source, ld_t_hl, false, 2);
 		return true;
-	} else if (ld_t_hl != 0xFF && destination->mode == MODE_REG_T && (source->mode & MODE_IND_BCDEHL_POST_INC)) {
-		// LD T,(hl+)
-		emit_opcode_reg(ld_t_hl, source); // LD T,(hl)
-		emit_opcode_reg(0x9C, source);    // ADD hl,
-		sect_OutputConst8(1);                   //        1
-		return true;
 	} else if (ld_hl_t != 0xFF && (destination->mode & MODE_IND_BCDEHL_POST_INC) && source->mode == MODE_REG_FT) {
 		// LD (hl+),FT  — pair pointer hl, FT data, step +2
 		if (isLD)
 			synth_word_via_r16(destination->registerIndex, true, 2);
 		else
 			synth_io16_via_r16(destination, ld_hl_t, true, 2);
-		return true;
-	} else if (ld_hl_t != 0xFF && (destination->mode & MODE_IND_BCDEHL_POST_INC) && source->mode == MODE_REG_T) {
-		// LD (hl+),T  — byte store through a pair pointer, step +1 (= width)
-		emit_opcode_reg(ld_hl_t, destination); // LD (hl),T
-		emit_opcode_reg(0x9C, destination);    // ADD hl,
-		sect_OutputConst8(1);                        //        1
-		return true;
-	} else if (ld_t_hl != 0xFF && destination->mode == MODE_REG_FT && (source->mode & MODE_IND_BCDEHL_PRE_DEC)) {
-		// LD FT,(-hl)  — pair pointer hl, FT data, step -2
-		if (isLD)
-			synth_word_via_r16(source->registerIndex, false, -2);
-		else
-			synth_io16_via_r16(source, ld_t_hl, false, -2);
-		return true;
-	} else if (ld_t_hl != 0xFF && destination->mode == MODE_REG_T && (source->mode & MODE_IND_BCDEHL_PRE_DEC)) {
-		// LD T,(-hl)
-		emit_opcode_reg(0x9C, source);    // ADD hl,
-		sect_OutputConst8(-1);                  //        -1
-		emit_opcode_reg(ld_t_hl, source); // LD T,(hl)
-		return true;
-	} else if (ld_hl_t != 0xFF && (destination->mode & MODE_IND_BCDEHL_PRE_DEC) && source->mode == MODE_REG_FT) {
-		// LD (-hl),FT  — pair pointer hl, FT data, step -2
-		if (isLD)
-			synth_word_via_r16(destination->registerIndex, true, -2);
-		else
-			synth_io16_via_r16(destination, ld_hl_t, true, -2);
-		return true;
-	} else if (ld_hl_t != 0xFF && (destination->mode & MODE_IND_BCDEHL_PRE_DEC) && source->mode == MODE_REG_T) {
-		// LD (-hl),T
-		emit_opcode_reg(0x9C, destination);    // ADD hl,
-		sect_OutputConst8(-1);                       //        -1
-		emit_opcode_reg(ld_hl_t, destination); // LD (hl),T
 		return true;
 	} else if (ld_r_ft != 0xFF && (destination->mode & MODE_REG_16BIT_BCDEHL) && source->mode == MODE_IND_FT) {
 		// LD hl,(FT)  — FT pointer, pair data, step 0
@@ -415,56 +377,9 @@ encode_mem(uint8_t ld_t_hl, uint8_t ld_hl_t, uint8_t ld_r_ft, uint8_t ld_ft_r, E
 		// LD hl,(FT+)  — FT pointer, pair data, step +2
 		synth_word_via_ft(destination->registerIndex, false, 2);
 		return true;
-	} else if (ld_r_ft != 0xFF && (destination->mode & MODE_REG_8BIT_FBCDEHL) && source->mode == MODE_IND_FT_POST_INC) {
-		// LD r,(FT+)  — byte load through FT, step +1 (= width).  The stepped
-		// byte block steps the general pairs, not FT, so this is the plain
-		// access plus an explicit step.  A hub byte is rejected: `LD F,(FT)`
-		// and `LD T,(FT)` write the half of the very pointer they read, so no
-		// step of FT can follow them.
-		uint8_t ri = destination->registerIndex;
-		if (ri == 0)
-			return false; // LD F,(FT+) clobbers the FT pointer it steps
-		emit_LD_r8_FT(ri);
-		emit_ADD_FT(1);
-		return true;
 	} else if (ld_ft_r != 0xFF && destination->mode == MODE_IND_FT_POST_INC && (source->mode & MODE_REG_16BIT_BCDEHL)) {
 		// LD (FT+),hl  — FT pointer, pair data, step +2
 		synth_word_via_ft(source->registerIndex, true, 2);
-		return true;
-	} else if (ld_ft_r != 0xFF && destination->mode == MODE_IND_FT_POST_INC && (source->mode & MODE_REG_8BIT_FBCDEHL)) {
-		// LD (FT+),r  — byte store through FT, step +1 (= width).  As above:
-		// the plain access plus an explicit step, and a hub byte source is
-		// rejected because `LD (FT),F` is not native (it would clobber the
-		// pointer) while `LD (FT),T` is not either.
-		uint8_t ri = source->registerIndex;
-		if (ri == 0)
-			return false; // LD (FT+),F has no plain form to step
-		emit_LDmemFT_r8(ri);
-		emit_ADD_FT(1);
-		return true;
-	} else if (ld_r_ft != 0xFF && (destination->mode & MODE_REG_16BIT_BCDEHL) && source->mode == MODE_IND_FT_PRE_DEC) {
-		// LD hl,(-FT)  — FT pointer, pair data, step -2
-		synth_word_via_ft(destination->registerIndex, false, -2);
-		return true;
-	} else if (ld_r_ft != 0xFF && (destination->mode & MODE_REG_8BIT_FBCDEHL) && source->mode == MODE_IND_FT_PRE_DEC) {
-		// LD r,(-FT)  — byte load through FT, step -1 (= width); no native pre-dec
-		if (destination->registerIndex == 0)
-			return false; // LD F,(-FT) clobbers the FT pointer it steps: nonsense
-		emit_opcode_reg(0x9C, source);         // ADD FT,
-		sect_OutputConst8(-1);                       //        -1
-		emit_opcode_reg(ld_r_ft, destination); // LD r,(FT)
-		return true;
-	} else if (ld_ft_r != 0xFF && destination->mode == MODE_IND_FT_PRE_DEC && (source->mode & MODE_REG_16BIT_BCDEHL)) {
-		// LD (-FT),hl  — FT pointer, pair data, step -2
-		synth_word_via_ft(source->registerIndex, true, -2);
-		return true;
-	} else if (ld_ft_r != 0xFF && destination->mode == MODE_IND_FT_PRE_DEC && (source->mode & MODE_REG_8BIT_FBCDEHL)) {
-		// LD (-FT),r  — byte store through FT, step -1 (= width); no native pre-dec
-		if (source->registerIndex == 0)
-			return false; // LD (-FT),F clobbers the FT pointer it steps: nonsense
-		emit_opcode_reg(0x9C, destination); // ADD FT,
-		sect_OutputConst8(-1);                    //        -1
-		emit_opcode_reg(ld_ft_r, source);   // LD (FT),r
 		return true;
 	}
 
@@ -810,13 +725,39 @@ encode_J(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, SA
 
 static bool
 encode_LCO(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, SAddressingMode* source) {
-	if ((source->mode & MODE_IND_16BIT_INC_DEC) ||
-	    (destination->mode == MODE_REG_FT && (source->mode & MODE_IND_16BIT_BCDEHL)))
-		return encode_mem(0x0C, 0xFF, 0xFF, 0xFF, cc, false, destination, source);
-	else if (destination->mode == MODE_REG_T) {
+	// Byte load through FT: $0C is the exception cell - the loaded byte is
+	// T, a half of the very pointer - so it never steps: the plain form is
+	// the cell itself and (FT+) stays access-plus-ADD.
+	if (destination->mode == MODE_REG_T && (source->mode & (MODE_IND_FT | MODE_IND_FT_POST_INC))) {
+		if (source->mode & MODE_IND_FT_POST_INC) {
+			if (!opt_Current->machineOptions->enableSynthInstructions)
+				return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+			sect_OutputConst8(baseOpcode); // LCO T,(FT)
+			emit_ADD_FT(1);
+		} else {
+			sect_OutputConst8(baseOpcode); // LCO T,(FT)
+		}
+		return true;
+	}
+	// Byte load through a BC/DE/HL pair: $0D-$0F do the access and step
+	// natively, so the stepped spelling is one byte.
+	if (destination->mode == MODE_REG_T && (source->mode & MODE_IND_BCDEHL_POST_INC)) {
 		emit_opcode_reg(baseOpcode, source);
 		return true;
 	}
+	if (destination->mode == MODE_REG_T && (source->mode & MODE_IND_16BIT_BCDEHL)) {
+		// Plain LCO T,(R16): there is no plain pair cell - the stepped cell
+		// does the access and the pair walks back by one.
+		if (!opt_Current->machineOptions->enableSynthInstructions)
+			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+		emit_opcode_reg(baseOpcode, source);
+		emit_ADD_r16(source->registerIndex, -1);
+		return true;
+	}
+	// Word forms (FT data through a pair pointer) stay synthesized.
+	if ((source->mode & MODE_IND_16BIT_POST_INC) ||
+	    (destination->mode == MODE_REG_FT && (source->mode & MODE_IND_16BIT_BCDEHL)))
+		return encode_mem(0x0C, 0xFF, 0xFF, 0xFF, cc, false, destination, source);
 
 	return false;
 }
@@ -910,16 +851,51 @@ encode_LD(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, S
 		source->expression = NULL;
 		return r;
 	} else if ((destination->mode & MODE_IND_16BIT_BCDEHL) && source->mode == MODE_REG_T) {
-		emit_opcode_reg(0x00, destination);
+		// LD (R16),T.  The plain byte store through a general pair is not
+		// native: the post-increment store does the access and steps, and the
+		// pair walks back by one.  A guarded store takes the whole expansion in
+		// its skip, so a skipped access skips its rewind too.
+		if (!opt_Current->machineOptions->enableSynthInstructions)
+			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+		emit_LDmemr16inc_T(destination->registerIndex);
+		emit_ADD_r16(destination->registerIndex, -1);
 		return true;
 	} else if ((destination->mode == MODE_IND_FT) && (source->mode & MODE_REG_8BIT_BCDEHL)) {
-		emit_opcode_reg(0x20, source);
+		// LD (FT),r8.  The plain byte store through FT is not native:
+		// the stepped store does the access and steps, and FT walks back by
+		// one.  A hub byte source has no form at all - `LD (FT),T` and
+		// `LD (FT),F` would write a half of the very pointer they ride.
+		if (!opt_Current->machineOptions->enableSynthInstructions)
+			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+		emit_LDmemFTstep_r8(source->registerIndex);
+		emit_ADD_FT(-1);
 		return true;
-	} else if (destination->mode == MODE_REG_T && (source->mode & MODE_IND_16BIT)) {
-		emit_opcode_reg(0x04, source);
+	} else if (destination->mode == MODE_REG_T && (source->mode & MODE_IND_16BIT_BCDEHL)) {
+		// LD T,(R16).  As for the store: stepped access, pair walks back by one.
+		// A hub byte other than T has no plain pair form at all (`LD F,(R16)`
+		// was never native either).
+		if (!opt_Current->machineOptions->enableSynthInstructions)
+			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+		emit_LD_T_r16inc(source->registerIndex);
+		emit_ADD_r16(source->registerIndex, -1);
 		return true;
-	} else if ((destination->mode & MODE_REG_8BIT_FBCDEHL) && (source->mode == MODE_IND_FT)) {
-		emit_opcode_reg(0x28, destination);
+	} else if ((destination->mode & MODE_REG_8BIT) && (source->mode == MODE_IND_FT)) {
+		// LD r8,(FT).  The hub bytes cannot ride the stepping row - the loaded
+		// byte would overwrite a half of the pointer the step installs - so
+		// they keep dedicated plain-access cells: LD F,(FT) is $28 and
+		// LD T,(FT) is $29, the r=0/r=1 exception cells of that row.
+		// A general byte takes the stepped access plus a rewind.
+		if (destination->mode & MODE_REG_F) {
+			sect_OutputConst8(0x28);
+			return true;
+		} else if (destination->mode & MODE_REG_T) {
+			sect_OutputConst8(0x29);
+			return true;
+		}
+		if (!opt_Current->machineOptions->enableSynthInstructions)
+			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+		emit_LD_r8_FTstep(destination->registerIndex);
+		emit_ADD_FT(-1);
 		return true;
 	} else if ((destination->mode & MODE_REG_8BIT_FBCDEHL) && source->mode == MODE_REG_T) {
 		emit_opcode_reg(0x78, destination);
@@ -957,17 +933,56 @@ encode_JAL(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, 
 
 static bool
 encode_LIO(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, SAddressingMode* source) {
-	if ((source->mode & MODE_IND_16BIT_INC_DEC) || (destination->mode & MODE_IND_16BIT_INC_DEC) ||
-	    (destination->mode == MODE_REG_FT && (source->mode & MODE_IND_16BIT_BCDEHL)) ||
-	    ((destination->mode & MODE_IND_16BIT_BCDEHL) && source->mode == MODE_REG_FT))
-		return encode_mem(0x34, 0x31, 0xFF, 0xFF, cc, false, destination, source);
-	else if ((destination->mode & MODE_IND_16BIT_BCDEHL) && source->mode == MODE_REG_T) {
+	// Byte store through a BC/DE/HL pair: $31-$33 do the access and step
+	// natively.  The store group is 001100rr - NOT F
+	// is 0x30 and there is no (FT) store - so the base plus the pair index
+	// is exactly the cell.
+	if ((destination->mode & MODE_IND_BCDEHL_POST_INC) && source->mode == MODE_REG_T) {
 		emit_opcode_reg(baseOpcode, destination);
 		return true;
-	} else if (destination->mode == MODE_REG_T && (source->mode & MODE_IND_16BIT)) {
+	}
+	if ((destination->mode & MODE_IND_16BIT_BCDEHL) && source->mode == MODE_REG_T) {
+		// Plain LIO (R16),T: there is no plain pair cell - the stepped cell
+		// does the access and the pair walks back by one.
+		if (!opt_Current->machineOptions->enableSynthInstructions)
+			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+		emit_opcode_reg(baseOpcode, destination);
+		emit_ADD_r16(destination->registerIndex, -1);
+		return true;
+	}
+	// Byte load through FT: $34 is the exception cell - the loaded byte is
+	// T, a half of the very pointer - so it never steps: the plain form is
+	// the cell itself and (FT+) stays access-plus-ADD.  The load group
+	// starts four above the store base because it has an (FT) form.
+	if (destination->mode == MODE_REG_T && (source->mode & (MODE_IND_FT | MODE_IND_FT_POST_INC))) {
+		if (source->mode & MODE_IND_FT_POST_INC) {
+			if (!opt_Current->machineOptions->enableSynthInstructions)
+				return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+			sect_OutputConst8(baseOpcode + 0x04); // LIO T,(FT)
+			emit_ADD_FT(1);
+		} else {
+			sect_OutputConst8(baseOpcode + 0x04); // LIO T,(FT)
+		}
+		return true;
+	}
+	// Byte load through a pair: $35-$37 step natively.
+	if (destination->mode == MODE_REG_T && (source->mode & MODE_IND_BCDEHL_POST_INC)) {
 		emit_opcode_reg(baseOpcode + 0x04, source);
 		return true;
 	}
+	if (destination->mode == MODE_REG_T && (source->mode & MODE_IND_16BIT_BCDEHL)) {
+		// Plain LIO T,(R16): stepped access plus walk-back, as for the store.
+		if (!opt_Current->machineOptions->enableSynthInstructions)
+			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
+		emit_opcode_reg(baseOpcode + 0x04, source);
+		emit_ADD_r16(source->registerIndex, -1);
+		return true;
+	}
+	// Word forms (FT data through a pair pointer) stay synthesized.
+	if ((source->mode & MODE_IND_16BIT_POST_INC) || (destination->mode & MODE_IND_16BIT_POST_INC) ||
+	    (destination->mode == MODE_REG_FT && (source->mode & MODE_IND_16BIT_BCDEHL)) ||
+	    ((destination->mode & MODE_IND_16BIT_BCDEHL) && source->mode == MODE_REG_FT))
+		return encode_mem(0x34, 0x30, 0xFF, 0xFF, cc, false, destination, source);
 
 	return false;
 }
@@ -1085,10 +1100,9 @@ encode_CMP(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, 
 		// destroys in F; the hub low byte rides in Xlo across the
 		// exchange and the load puts it back before the pop restores the
 		// pair. Five instructions, one transient pair-stack slot. When Y
-		// is FT, the first exchange parked it in X. The closing step used
-		// to be `EXG T,Xlo`; a plain load does the same job now that the
-		// byte exchange is out of the ISA, and the pair is popped over
-		// that byte a moment later either way.
+		// is FT, the first exchange parked it in X. The closing step is a
+		// plain load: the byte exchange has no encoding, and the pair is
+		// popped over that byte a moment later either way.
 		if (!opt_Current->machineOptions->enableSynthInstructions)
 			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
 
@@ -1151,10 +1165,9 @@ encode_NEG(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, 
 		return true;
 	} else if (destination->mode == MODE_REG_F) {
 		// Two's complement the flags byte in place: NOT F ($30) then
-		// ADD F,i8 ($A0). Two instructions instead of the three the hub
-		// exchange used to need, and both forms exist natively for F, so
-		// no exchange is involved at all. Same result value (verified over
-		// all 256 inputs) and the hub byte is left alone either way.
+		// ADD F,i8 ($A0).  Both forms exist natively for F, so no exchange
+		// is involved at all. Same result value (verified over all 256
+		// inputs) and the hub byte is left alone.
 		if (!opt_Current->machineOptions->enableSynthInstructions)
 			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
 		sect_OutputConst8(0x30); // NOT F
@@ -1221,19 +1234,19 @@ static SParser g_Parsers[T_RC8_XOR - T_RC8_ADD + 1] = {
     {0x68, CONDITION_AUTO, MODE_REG_8BIT | MODE_IMM,                                                  MODE_NONE | MODE_REG_8BIT | MODE_IMM,                                 encode_Bitwise      }, /* AND */
     {0x00, CONDITION_AUTO, MODE_REG_8BIT | MODE_REG_16BIT,                                            MODE_IMM | MODE_REG_8BIT | MODE_REG_16BIT | MODE_NONE,
      encode_CMP                                                                                                                                                                                 }, /* CMP */
-    {0x09, CONDITION_AUTO, MODE_NONE,                                                                 MODE_NONE,                                                            encode_Implicit     }, /* DI */
+    {0x61, CONDITION_AUTO, MODE_NONE,                                                                 MODE_NONE,                                                            encode_Implicit     }, /* DI */
     {0x88, CONDITION_AUTO, MODE_REG_8BIT,                                                             MODE_ADDR,                                                            encode_DJ           }, /* DJ */
-    {0x08, CONDITION_AUTO, MODE_NONE,                                                                 MODE_NONE,                                                            encode_Implicit     }, /* EI */
+    {0x69, CONDITION_AUTO, MODE_NONE,                                                                 MODE_NONE,                                                            encode_Implicit     }, /* EI */
     {0x10, CONDITION_AUTO, MODE_REG_8BIT | MODE_REG_16BIT,                                            MODE_NONE | MODE_REG_8BIT | MODE_REG_16BIT,                           encode_EXG          }, /* EXG */
     {0x49, CONDITION_AUTO, MODE_NONE,                                                                 MODE_NONE,                                                            encode_Implicit     }, /* EXT */
     {0x3C, CONDITION_PASS, MODE_IND_16BIT | MODE_ADDR,                                                MODE_NONE,                                                            encode_J            }, /* J */
     {0x38, CONDITION_AUTO, MODE_IND_16BIT | MODE_ADDR,                                                MODE_NONE,                                                            encode_JAL          }, /* JAL */
-    {0x0C, CONDITION_AUTO, MODE_REG_T | MODE_REG_FT,                                                  MODE_IND_16BIT | MODE_IND_16BIT_INC_DEC,                              encode_LCO          }, /* LCO */
+    {0x0C, CONDITION_AUTO, MODE_REG_T | MODE_REG_FT,                                                  MODE_IND_16BIT | MODE_IND_16BIT_POST_INC | MODE_IND_16BIT_PRE_DEC,                              encode_LCO          }, /* LCO */
     {0x0A, CONDITION_AUTO, MODE_IND_C | MODE_REG_T,                                                   MODE_IND_C | MODE_REG_T,                                              encode_LCR          }, /* LCR */
-    {0x00, CONDITION_AUTO, MODE_REG_8BIT | MODE_REG_16BIT | MODE_IND_16BIT | MODE_IND_16BIT_INC_DEC,
-     MODE_IMM | MODE_REG_8BIT | MODE_REG_16BIT | MODE_IND_16BIT | MODE_IND_16BIT_INC_DEC,                                                                                   encode_LD           }, /* LD */
-    {0x30, CONDITION_AUTO, MODE_IND_16BIT_INC_DEC | MODE_IND_16BIT_BCDEHL | MODE_REG_T | MODE_REG_FT,
-     MODE_IND_16BIT_INC_DEC | MODE_IND_16BIT | MODE_REG_T | MODE_REG_FT,                                                                                                    encode_LIO          }, /* LIO */
+    {0x00, CONDITION_AUTO, MODE_REG_8BIT | MODE_REG_16BIT | MODE_IND_16BIT | MODE_IND_16BIT_POST_INC | MODE_IND_16BIT_PRE_DEC,
+     MODE_IMM | MODE_REG_8BIT | MODE_REG_16BIT | MODE_IND_16BIT | MODE_IND_16BIT_POST_INC | MODE_IND_16BIT_PRE_DEC,                                                                                   encode_LD           }, /* LD */
+    {0x30, CONDITION_AUTO, MODE_IND_16BIT_POST_INC | MODE_IND_16BIT_PRE_DEC | MODE_IND_16BIT_BCDEHL | MODE_REG_T | MODE_REG_FT,
+     MODE_IND_16BIT_POST_INC | MODE_IND_16BIT_PRE_DEC | MODE_IND_16BIT | MODE_REG_T | MODE_REG_FT,                                                                                                    encode_LIO          }, /* LIO */
     {0xF0, CONDITION_AUTO, MODE_REG_FT | MODE_REG_8BIT_BCDEHL | MODE_IMM,                             MODE_REG_8BIT_BCDEHL | MODE_IMM | MODE_NONE,
      encode_Shift                                                                                                                                                                               }, /* LS */
     {0x51, CONDITION_AUTO, MODE_REG_8BIT | MODE_REG_16BIT,                                            MODE_NONE,                                                            encode_NEG          }, /* NEG */

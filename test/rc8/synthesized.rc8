@@ -29,11 +29,8 @@
 	ld	de,-32768
 	j/z	(bc)
 	ld	ft,(bc+)
-	ld	(-de),ft
-	ld	(-ft),bc
 	ld	(ft+),hl
 	ld	t,(bc+)
-	ld	t,(-bc)
 	ld	f,(bc+)
 	ld	(bc+),f
 	ld	f,(hl+)
@@ -41,99 +38,63 @@
 	ld	(de+),t
 	lco	ft,(bc+)
 	lco	t,(bc+)
-	lco	t,(-bc)
 	lio	ft,(bc+)
 	lio	t,(bc+)
-	lio	t,(-bc)
 	lio	(bc+),ft
 	lio	(bc+),t
-	lio	(-bc),t
 
-; LIO with post-inc / pre-dec (all register variants)
+; LIO with post-increment (all register variants)
 	lio	(bc+),t
-	lio	(-bc),t
 	lio	(de+),t
-	lio	(-de),t
 	lio	(hl+),t
-	lio	(-hl),t
 	lio	t,(bc+)
-	lio	t,(-bc)
 	lio	t,(de+)
-	lio	t,(-de)
 	lio	t,(hl+)
-	lio	t,(-hl)
 	lio	(bc+),ft
-	lio	(-bc),ft
 	lio	(de+),ft
-	lio	(-de),ft
 	lio	(hl+),ft
-	lio	(-hl),ft
 	lio	ft,(bc+)
-	lio	ft,(-bc)
 	lio	ft,(de+)
-	lio	ft,(-de)
 	lio	ft,(hl+)
-	lio	ft,(-hl)
 
 ; LCO with FT destination
 	lco	ft,(bc+)
-	lco	ft,(-bc)
 
 ; LD with (FT) indirect + inc/dec
 	ld	bc,(ft)
 	ld	bc,(ft+)
-	ld	bc,(-ft)
 	ld	(ft),bc
 	ld	(ft+),bc
-	ld	(-ft),bc
 	ld	de,(ft)
 	ld	de,(ft+)
-	ld	de,(-ft)
 	ld	(ft),de
 	ld	(ft+),de
-	ld	(-ft),de
 	ld	hl,(ft)
 	ld	hl,(ft+)
-	ld	hl,(-ft)
 	ld	(ft),hl
 	ld	(ft+),hl
-	ld	(-ft),hl
 	ld	b,(ft+)
-	ld	b,(-ft)
 	ld	(ft+),b
-	ld	(-ft),b
 
 ; LD FT,(BC/DE/HL) and LD (BC/DE/HL),FT
 	ld	ft,(bc)
 	ld	ft,(bc+)
-	ld	ft,(-bc)
 	ld	(bc),ft
 	ld	(bc+),ft
-	ld	(-bc),ft
 	ld	ft,(de)
 	ld	ft,(de+)
-	ld	ft,(-de)
 	ld	(de),ft
 	ld	(de+),ft
-	ld	(-de),ft
 	ld	ft,(hl)
 	ld	ft,(hl+)
-	ld	ft,(-hl)
 	ld	(hl),ft
 	ld	(hl+),ft
-	ld	(-hl),ft
 	ld	t,(bc+)
-	ld	t,(-bc)
 	ld	(bc+),t
-	ld	(-bc),t
 	ld	t,(de+)
-	ld	t,(-de)
 	ld	(de+),t
-	ld	(-de),t
 	ld	t,(hl+)
-	ld	t,(-hl)
 	ld	(hl+),t
-	ld	(-hl),t
 
 ; J/CC with (reg) indirect (conditional computed jump)
 	j/le	(ft)
