@@ -1,0 +1,3 @@
+	SECTION "Test",CODE
+target:
+	j	>target

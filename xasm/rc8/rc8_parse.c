@@ -21,13 +21,32 @@
 #include "errors.h"
 #include "expression.h"
 #include "lexer_context.h"
+#include "parse.h"
 #include "parse_expression.h"
+#include "tokens.h"
 
 #include "rc8_parse.h"
 
+/* Low/high byte operand prefix notation, ported from the motor6502 backend:
+   `<expr` is the low byte of expr, `>expr` the high byte.  Accepted on
+   immediate operands only; inside an expression `<` and `>` remain
+   priority-2 comparisons, so `a > b` still compares.  The 6502's `<>` swap
+   and `^` bank forms are not ported: the RC800 has no banks, and there are
+   no pair immediates to swap. */
 SExpression*
 rc8_ExpressionSU16(void) {
-	SExpression* expr = parse_Expression(2);
+	SExpression* expr = NULL;
+
+	if (lex_Context->token.id == T_OP_LESS_THAN) {
+		parse_GetToken();
+		expr = expr_And(parse_Expression(2), expr_Const(0xFF));
+	} else if (lex_Context->token.id == T_OP_GREATER_THAN) {
+		parse_GetToken();
+		expr = expr_And(expr_Asr(parse_Expression(2), expr_Const(8)), expr_Const(0xFF));
+	} else {
+		expr = parse_Expression(2);
+	}
+
 	if (expr == NULL)
 		return NULL;
 

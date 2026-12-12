@@ -1,0 +1,22 @@
+; The <expr / >expr operand prefix notation: the low / high byte of expr.
+; The label sits at $0102 (fixed section origin) so its two bytes differ.
+		SECTION "Code",CODE[$0102]
+target:
+		ld	h,<target		; $86 $02 -- LD H,i8, low byte
+		ld	l,>target		; $87 $01 -- LD L,i8, high byte
+		ld	b,<target		; $82 $02
+		ld	d,>target		; $84 $01
+
+; The explicit mask / shift forms must assemble to the same bytes.
+		ld	h,target&$FF
+		ld	l,(target>>8)&$FF
+		ld	b,target&$FF
+		ld	d,(target>>8)&$FF
+
+; Infix < and > remain comparisons inside an expression: the prefix form
+; only fires in operand-leading position.
+		DB	(1>0)			; $01
+		DB	(0>1)			; $00
+		DB	(1<0)			; $00
+		DB	(2<3)			; $01
+		ld	t,(target>$0100)	; $81 $01 -- a comparison, not a prefix

@@ -150,8 +150,68 @@ image_WriteBinaryToFile(FILE* fileHandle, int padding) {
 	map_Free(fileHandles);
 }
 
+/* The first section the binary writer places at image offset 0.  The writer
+   skips EQU (groupless) sections -- every xasm object carries an
+   exported-constants one, and RREL objects carry per-module absolute
+   sections -- plus unused, unassigned and BSS sections; none of those occupy
+   image bytes, so the entry predicate must look past them too. */
+static SSection*
+firstImageSection(void) {
+	for (SSection* section = sect_Sections; section != NULL; section = section->nextSection) {
+		if (sect_IsEquSection(section))
+			continue;
+		if (section->used && section->assigned && section->imageLocation != -1 && section->group->type != GROUP_BSS)
+			return section;
+	}
+	return NULL;
+}
+
+/* The entry symbol must be a code symbol in a section that gets written.
+   Every xasm object carries an exported-constants (EQU) section, and the
+   assembler mirrors the labels of pinned sections there as section-relative
+   EQU exports -- the mechanism by which xlink roots pinned sections -- so
+   those shadows must not answer the entry query: search the real sections
+   first.  Symbols that exist only in EQU sections (machine-definition
+   linker symbols, RREL absolute symbols) fall through to the global search
+   and are then judged by the predicate below. */
+static SSymbol*
+findEntryInRealSections(const char* entry) {
+	for (SSection* section = sect_Sections; section != NULL; section = section->nextSection) {
+		if (sect_IsEquSection(section))
+			continue;
+		for (uint32_t i = 0; i < section->totalSymbols; ++i) {
+			SSymbol* symbol = &section->symbols[i];
+			if ((symbol->type == SYM_EXPORT || symbol->type == SYM_LINKER) && strcmp(symbol->name, entry) == 0)
+				return symbol;
+		}
+	}
+	return NULL;
+}
+
+/* Amiga-style entry validation, shared by the binary and HC800 writers: with
+   -e (or -s, which sets it) given, the entry symbol must be exported and sit
+   at the first location of the first section -- the first byte of the flat
+   binary image, and address $0000 for the HC800 NP executable, which the
+   kernel reti's to.  A mismatch writes nothing and fails the build, exactly
+   as the Amiga hunk writer does. */
 extern void
-image_WriteBinary(const char* outputFilename, int padding) {
+image_CheckEntry(const char* entry) {
+	if (entry == NULL)
+		return;
+
+	SSymbol* entrySymbol = findEntryInRealSections(entry);
+	if (entrySymbol == NULL)
+		entrySymbol = sect_FindExportedSymbol(entry);
+	if (entrySymbol == NULL)
+		error("Entry symbol \"%s\" not found (it must be exported)", entry);
+	if (entrySymbol->section != firstImageSection() || entrySymbol->value != 0)
+		error("The entry symbol must be the first location of the first section in this file format");
+}
+
+extern void
+image_WriteBinary(const char* outputFilename, int padding, const char* entry) {
+	image_CheckEntry(entry);
+
 	FILE* fileHandle = fopen(g_outputFilename, "w+b");
 	if (fileHandle == NULL) {
 		error("Unable to open \"%s\" for writing", g_outputFilename);

@@ -1,0 +1,6 @@
+; Entry-validation fixture: "entry" is the first location of the first (and
+; only) image section, so "-e entry" is a valid entry symbol for the binary
+; writer's Amiga-style check.
+		SECTION "Code",CODE
+entry::
+		nop

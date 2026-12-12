@@ -89,6 +89,17 @@ This option selects the target image format.
 
 A binary file's contents is all the sections concatenated. The first byte of the file is the first byte of the first section, regardless of the section's desired placement. Subsequent sections will be placed in the file relative to the first section, introducing padding as necessary.
 
+### Entry point (-e)
+
+```
+-e <symbol>  Code entry point when supported by output format.
+             Will override "-s" option
+```
+
+`-s` also sets the entry point when `-e` is not given.
+
+The `binary` and `hc800` formats validate the entry symbol Amiga-style: it must be exported, and it must be the first location of the first section written to the file -- for `binary` that is the first byte of the file, and for `hc800` the address `$0000` that the kernel `reti`s to. An entry symbol that is not found, or that is not at that location, is a build error and nothing is written. Without `-e`/`-s` no check is performed.
+
 ### Output file (-m)
 
 If not specified, no map file will be produced.

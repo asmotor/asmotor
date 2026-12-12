@@ -137,7 +137,7 @@ updateGameBoyHeader(FILE* fileHandle) {
 
 extern void
 gameboy_WriteImage(const char* outputFilename) {
-	image_WriteBinary(outputFilename, 0);
+	image_WriteBinary(outputFilename, 0, NULL);
 
 	FILE* fileHandle = fopen(outputFilename, "r+b");
 	if (fileHandle == NULL)

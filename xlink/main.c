@@ -431,7 +431,7 @@ writeOutput(void) {
 			gameboy_WriteImage(g_outputFilename);
 			break;
 		case FILE_FORMAT_BINARY:
-			image_WriteBinary(g_outputFilename, g_binaryPad);
+			image_WriteBinary(g_outputFilename, g_binaryPad, g_entry);
 			break;
 		case FILE_FORMAT_CBM_PRG:
 			commodore_WritePrg(g_outputFilename, g_entry, g_cbmHeaderAddress);
@@ -446,7 +446,7 @@ writeOutput(void) {
 			hc800_WriteKernal(g_outputFilename);
 			break;
 		case FILE_FORMAT_HC800:
-			hc800_WriteExecutable(g_outputFilename, g_hc800Config);
+			hc800_WriteExecutable(g_outputFilename, g_hc800Config, g_entry);
 			break;
 		case FILE_FORMAT_PGZ:
 			foenix_WriteExecutablePGZ(g_outputFilename, g_entry);

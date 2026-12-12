@@ -51,7 +51,7 @@ sega_UpdateMegaDriveHeader(FILE* fileHandle) {
 
 void
 sega_WriteMegaDriveImage(const char* outputFilename) {
-	image_WriteBinary(outputFilename, 0);
+	image_WriteBinary(outputFilename, 0, NULL);
 
 	FILE* fileHandle = fopen(outputFilename, "r+b");
 	if (fileHandle == NULL)

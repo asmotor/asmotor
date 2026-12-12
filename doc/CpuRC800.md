@@ -8,6 +8,24 @@ Sections are not aligned to any particular multiple.
 ## Endianness
 Multi-byte values are emitted least significant byte first by default.
 
+## Low/high byte operand prefixes
+
+An operand expression that begins with `<` or `>` extracts one byte of the expression that follows:
+
+| Prefix | Meaning |
+|---|---|
+| `<` | Low byte: `expr & $FF` |
+| `>` | High byte: `(expr >> 8) & $FF` |
+
+```
+    ld  h,>label   ; high byte of label
+    ld  l,<label   ; low byte of label
+```
+
+The prefix is accepted on immediate operands only, matching motor6502. Inside an expression `<` and `>` remain the comparison operators, so `DB (1>0)` assembles to 1. A leading `<` or `>` on a branch operand (`J`, `JAL`, `DJ`) is a syntax error: those take a full address expression, where a byte extraction would silently turn a typo into a branch to a masked byte. The 6502's `<>` byte-swap and `^` bank modifiers are not ported: the RC800 has no banks.
+
+The expansion is relocatable: the mask and shift are evaluated when the patch is resolved, after the linker has placed the section the label lives in, so `ld h,<label` always loads the low byte of the label's final address.
+
 ## Command line
 
 ### -m s\<x> option

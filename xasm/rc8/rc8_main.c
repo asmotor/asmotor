@@ -31,7 +31,7 @@
 
 static SConfiguration g_xasmConfiguration = {
     "motorrc8",
-    ASM_BIG_ENDIAN,
+    ASM_LITTLE_ENDIAN,
     true,
     false,
     false,

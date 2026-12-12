@@ -80,4 +80,34 @@ refuse badmagic-dh2.rel "unsupported RREL magic" || status=1
 refuse mode05.rel "unsupported relocation mode" || status=1
 refuse pline.rel "paging" || status=1
 
+# Entry-symbol validation (-e): the binary writer asserts, Amiga style, that
+# the entry symbol is the first location of the first image section. The
+# compare cases above are the "no -e" regression -- they pass no -e and their
+# oracle-compared bytes must not change.
+rm -f entry.obj entry_noe.bin entry_e.bin entry_bad.bin
+
+output=$("$XLINK" -aflat.mem -fbin -o entry_bad.bin -e _main hello.rel muldiv.rel 2>&1)
+rc=$?
+if [ $rc -eq 0 ]; then
+    echo "FAIL: -e _main linked but must be refused (not the first location)"
+    status=1
+elif ! echo "$output" | grep -q "The entry symbol must be the first location of the first section"; then
+    echo "FAIL: -e _main refused for the wrong reason: $output"
+    status=1
+fi
+if [ -f entry_bad.bin ]; then
+    echo "FAIL: -e _main wrote an output file"
+    status=1
+fi
+rm -f entry_bad.bin
+
+"$BIN/xasm/rc8/motorrc8" -o entry.obj entry.rc8 || { echo "FAIL: assemble entry.rc8"; status=1; }
+"$XLINK" -aflat.mem -fbin -o entry_noe.bin entry.obj || { echo "FAIL: link entry.obj without -e"; status=1; }
+"$XLINK" -aflat.mem -fbin -o entry_e.bin -e entry entry.obj || { echo "FAIL: link entry.obj with -e entry"; status=1; }
+if ! cmp -s entry_noe.bin entry_e.bin; then
+    echo "FAIL: -e entry produced different bytes than the no -e link"
+    status=1
+fi
+rm -f entry.obj entry_noe.bin entry_e.bin
+
 exit $status

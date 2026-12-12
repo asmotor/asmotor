@@ -147,7 +147,12 @@ writeHeader(FILE* fileHandle) {
 }
 
 extern void
-hc800_WriteExecutable(const char* outputFilename, uint8_t* configuration) {
+hc800_WriteExecutable(const char* outputFilename, uint8_t* configuration, const char* entry) {
+	/* The kernel reti's to $0000, so the entry must be the first location of
+	   the first section -- image_CheckEntry enforces the address-$0000 side of
+	   that contract (Amiga style). */
+	image_CheckEntry(entry);
+
 	FILE* fileHandle = fopen(outputFilename, "w+b");
 	if (fileHandle == NULL) {
 		error("Unable to open \"%s\" for writing", outputFilename);
@@ -184,7 +189,8 @@ updateKernalHeader(FILE* f) {
 
 extern void
 hc800_WriteKernal(const char* outputFilename) {
-	image_WriteBinary(outputFilename, 0);
+	/* The kernel format has no entry point, so no entry validation here. */
+	image_WriteBinary(outputFilename, 0, NULL);
 
 	FILE* fileHandle = fopen(outputFilename, "r+b");
 	if (fileHandle == NULL)

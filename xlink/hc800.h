@@ -28,7 +28,7 @@ extern uint8_t hc800_ConfigMediumHarvard[];
 extern uint8_t hc800_ConfigLarge[];
 
 extern void
-hc800_WriteExecutable(const char* name, uint8_t* configuration);
+hc800_WriteExecutable(const char* name, uint8_t* configuration, const char* entry);
 
 extern void
 hc800_WriteKernal(const char* outputFilename);

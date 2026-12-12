@@ -29,7 +29,13 @@
 extern void
 image_WriteBinaryToFile(FILE* fileHandle, int padding);
 
+/* Amiga-style entry-symbol validation (see image.c): a NULL entry (no -e/-s)
+   is a no-op; otherwise the entry symbol must be exported and sit at the
+   first location of the first section. */
 extern void
-image_WriteBinary(const char* outputFilename, int padding);
+image_CheckEntry(const char* entry);
+
+extern void
+image_WriteBinary(const char* outputFilename, int padding, const char* entry);
 
 #endif
