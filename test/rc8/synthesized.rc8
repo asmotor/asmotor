@@ -12,6 +12,38 @@
 	add	bc,$1234
 	add	bc,$8000
 	add	bc,$FFFF
+
+; ADD R16,i16 synthesis: the high-half adjustment is ADD r8,i8, a plain
+; modulo-256 byte add, so it takes the widened range (-128..255).  The
+; +1 compensation when the low byte's bit 7 is set reaches 128 exactly
+; for v in $7F80..$7FFF; the low half stays signed (ADD R16,s8).
+	add	ft,$7F80
+	add	ft,$7FFF
+	add	bc,$7F80
+	add	de,$7F80
+	add	hl,$7F80
+	add	bc,$7F7F
+	add	ft,$0080
+	add	ft,$FF80
+	sub	bc,-32700
+
+; SUB R,imm synthesis: the negation wraps to the operand width, so the
+; input is checked against the width's signed-or-unsigned range -128..255
+; (8 bit) / -32768..65535 (16 bit), the same range ADD accepts, and the
+; wrapped negation feeds the ADD decomposition above.  (The shared
+; immediate parse gate still refuses below -32768, so e.g. -32769 never
+; reaches the synthesizer.)
+	sub	t,$80
+	sub	t,$81
+	sub	t,$FF
+	sub	t,-128
+	sub	bc,$8000
+	sub	bc,$8001
+	sub	bc,$FFFF
+	sub	ft,$8001
+	sub	ft,$FFFF
+	sub	bc,$8080
+
 	add	ft,ft
 	add	ft
 	not	ft

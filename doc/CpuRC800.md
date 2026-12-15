@@ -42,9 +42,9 @@ Synthesized instructions are safe sequences with no unintended side effects. The
 
 | Mnemonic | Expansion |
 |---|---|
-| ADD R16,imm | `ADD R16,n8` if the value fits in -128..127, otherwise `ADD R16,low` / `ADD F,high` (omitting zero parts) |
+| ADD R16,imm | full range -32768..65535: `ADD R16,n8` if the value or its sign extension fits in -128..127 (e.g. `$FF80`), otherwise `ADD R16,low` / `ADD hi,high` (omitting zero parts; `hi` = `F`/`B`/`D`/`H` for FT/BC/DE/HL) |
 | ADD FT,FT (or `ADD FT`) | `LS FT,1` |
-| SUB R,imm | `ADD R,-imm` |
+| SUB R,imm | `ADD R,-imm` (negation wrapped to the operand width) |
 | LD R16,imm | Two 8 bit loads, with a 3 byte optimization: `EXT` if the value is sign-extendable, `LD F,T` if both bytes are equal |
 | LD T,(R16) | `LD T,(R16+)` / `ADD R16,-1` |
 | LD (R16),T | `LD (R16+),T` / `ADD R16,-1` |

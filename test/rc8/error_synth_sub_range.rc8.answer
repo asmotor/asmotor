@@ -1,0 +1,13 @@
+error_synth_sub_range.rc8:7: E0107 Invalid operand
+error_synth_sub_range.rc8:7: E0109 Operand out of range
+error_synth_sub_range.rc8:8: E0107 Invalid operand
+error_synth_sub_range.rc8:8: E0109 Operand out of range
+error_synth_sub_range.rc8:9: E0107 Invalid operand
+error_synth_sub_range.rc8:9: E0109 Operand out of range
+error_synth_sub_range.rc8:10: E0107 Invalid operand
+error_synth_sub_range.rc8:10: E0109 Operand out of range
+error_synth_sub_range.rc8:11: E0107 Invalid operand
+error_synth_sub_range.rc8:11: E0109 Operand out of range
+error_synth_sub_range.rc8:12: E0107 Invalid operand
+error_synth_sub_range.rc8:12: E0109 Operand out of range
+error_synth_sub_range.rc8:12: E0128 Syntax error

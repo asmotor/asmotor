@@ -39,10 +39,16 @@ rc8_ExpressionSU16(void) {
 
 	if (lex_Context->token.id == T_OP_LESS_THAN) {
 		parse_GetToken();
-		expr = expr_And(parse_Expression(2), expr_Const(0xFF));
+		SExpression* operand = parse_Expression(2);
+		if (operand == NULL)
+			return NULL;
+		expr = expr_And(operand, expr_Const(0xFF));
 	} else if (lex_Context->token.id == T_OP_GREATER_THAN) {
 		parse_GetToken();
-		expr = expr_And(expr_Asr(parse_Expression(2), expr_Const(8)), expr_Const(0xFF));
+		SExpression* operand = parse_Expression(2);
+		if (operand == NULL)
+			return NULL;
+		expr = expr_And(expr_Asr(operand, expr_Const(8)), expr_Const(0xFF));
 	} else {
 		expr = parse_Expression(2);
 	}

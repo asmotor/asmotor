@@ -159,14 +159,14 @@ encode_reg_imm(uint8_t baseOpcode, int lowerBound, int upperBound, SAddressingMo
 		return err_Error(ERROR_OPERAND_RANGE);
 	}
 
+	// The COMBINE-family operators (Add/Sub/And/Or/Xor/Asl/Asr/...) cannot
+	// return NULL for non-NULL operands - their only NULL path is
+	// assertExpressions, which fatals - so masked needs no NULL check, unlike
+	// the range/limit checks and Div/Mod, which return NULL legitimately.
 	SExpression* masked = //
 	    expr_And(         //
 	        ranged,       //
 	        expr_Const(0xFF));
-
-	if (masked == NULL) {
-		return false;
-	}
 
 	if (registerDest == NULL)
 		sect_OutputConst8(baseOpcode);
@@ -200,6 +200,23 @@ encode_reg_signed_or_unsigned_imm(uint8_t baseOpcode, SAddressingMode* registerD
 static bool
 encode_reg_unsigned_imm(uint8_t baseOpcode, SAddressingMode* registerDest, SExpression* expression) {
 	return encode_reg_imm(baseOpcode, 0, 255, registerDest, expression);
+}
+
+// The accepted immediate range is a property of the operand width - its
+// signed-or-unsigned reading: 8-bit -128..255, 16-bit -32768..65535 - and
+// the same for ADD and SUB.  SUB is ADD of the negated operand mod 2^width,
+// and that negation maps the accepted space onto itself, so SUB's input
+// needs no wider range than ADD's.  (The 8-bit ADD path already reaches the
+// same bounds through encode_reg_signed_or_unsigned_imm.)
+static void
+immediateRange(const SAddressingMode* destination, int* lower, int* upper) {
+	if (destination->mode & MODE_REG_16BIT) {
+		*lower = -32768;
+		*upper = 65535;
+	} else {
+		*lower = -128;
+		*upper = 255;
+	}
 }
 
 static void
@@ -561,7 +578,9 @@ encode_ADD(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, 
 		return r;
 	}
 	else if ((destination->mode & MODE_REG_16BIT) && (source->mode & MODE_IMM)) {
-		SExpression* ranged = expr_CheckRange(source->expression, -32768, 65535);
+		int lower, upper;
+		immediateRange(destination, &lower, &upper);
+		SExpression* ranged = expr_CheckRange(source->expression, lower, upper);
 		source->expression = NULL;
 		if (ranged == NULL) {
 			return err_Error(ERROR_OPERAND_RANGE);
@@ -596,7 +615,11 @@ encode_ADD(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, 
 			expr_Free(low);
 		}
 		if (!expr_IsConstant(high) || high->value.integer != 0) {
-			encode_reg_signed_imm(0xA0, &highAddr, high);
+			// The high half is ADD r8,i8 - a plain modulo-256 byte add -
+			// so the adjustment takes the widened range (-128..255) like
+			// the 8-bit path: the +1 compensation when the low byte's bit
+			// 7 is set can legitimately reach 128 (v in $7F80..$7FFF).
+			encode_reg_signed_or_unsigned_imm(0xA0, &highAddr, high);
 		} else {
 			expr_Free(high);
 		}
@@ -827,12 +850,6 @@ encode_LD_R16_imm(SAddressingMode* dest, SExpression* expression) {
 
 	SExpression* high = expr_Asr(expr_Clone(masked), expr_Const(8));
 	SExpression* low = expr_And(masked, expr_Const(0xFF));
-
-	if (high == NULL || low == NULL) {
-		expr_Free(high);
-		expr_Free(low);
-		return false;
-	}
 
 	if (!encode_reg_unsigned_imm(0x80, &registerHigh, high))
 		return false;
@@ -1218,7 +1235,21 @@ encode_SUB(uint8_t baseOpcode, EConditionCode cc, SAddressingMode* destination, 
 	} else if ((destination->mode & (MODE_REG_8BIT | MODE_REG_16BIT)) && (source->mode & MODE_IMM)) {
 		if (!opt_Current->machineOptions->enableSynthInstructions)
 			return err_Error(MERROR_REQUIRES_SYNTHESIZED);
-		source->expression = expr_Sub(expr_Const(0), source->expression);
+		// SUB R,imm expands to ADD R,(-imm) with the negation wrapped to
+		// the operand width.  The input is checked against the width's
+		// accepted range - immediateRange, the same bounds ADD takes:
+		// negation mod 2^width maps that space onto itself, so SUB needs
+		// no wider input range, and the wrapped negation feeds the same
+		// ADD decomposition as a direct ADD of the value.
+		bool is16 = (destination->mode & MODE_REG_16BIT) != 0;
+		int lower, upper;
+		immediateRange(destination, &lower, &upper);
+		SExpression* ranged = expr_CheckRange(source->expression, lower, upper);
+		source->expression = NULL;
+		if (ranged == NULL) {
+			return err_Error(ERROR_OPERAND_RANGE);
+		}
+		source->expression = expr_And(expr_Sub(expr_Const(0), ranged), expr_Const(is16 ? 0xFFFF : 0xFF));
 		return encode_ADD(0x00, cc, destination, source);
 	} else if ((destination->mode & (MODE_REG_8BIT & ~MODE_REG_T)) && (source->mode & MODE_REG_8BIT))
 		return encode_synth_reg_op(ALU_SUB, 0x50, 0xF8, cc, destination, source);

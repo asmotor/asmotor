@@ -1,0 +1,18 @@
+; <expr / >expr immediate prefixes: the low/high byte of an operand used
+; as an immediate.  Pins the shipped feature - numeric and EQU operands,
+; 8-bit and 16-bit destinations, add/sub/ld forms.  No external symbols:
+; the format-v object refuses external patches (E0130).
+	SECTION "Test",CODE
+mysym	EQU	$1234
+	ld	t,<1234
+	ld	t,>1234
+	ld	t,<mysym
+	ld	t,>mysym
+	add	t,<1234
+	add	t,<mysym
+	sub	t,>mysym
+	ld	ft,<mysym
+	ld	ft,>mysym
+	ld	bc,<mysym
+	add	bc,>mysym
+	sub	hl,<mysym

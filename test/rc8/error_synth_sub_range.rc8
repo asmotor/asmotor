@@ -1,0 +1,12 @@
+	SECTION "Test",CODE
+; Out-of-range SUB immediates. The 8-bit cases are outside the width's
+; accepted range (-128..255, the same as ADD's), non-fatal refusals
+; reported per line; the 16-bit case goes through the shared parse
+; gate, whose E0128 is fatal and aborts the file - so it must stay the
+; last line (anything after it would be dead).
+	sub	t,256
+	sub	t,-256
+	sub	t,-200
+	sub	t,-255
+	sub	t,-129
+	sub	ft,65536
