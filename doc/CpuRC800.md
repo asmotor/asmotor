@@ -159,7 +159,7 @@ The list is order-independent and the assembler selects the compactest expansion
 | Registers | PUSH | POP | SWAP |
 |---|---|---|---|
 | 4 | `PUSHA` | `POPA` | `SWAPA` |
-| 3 | `PUSHA` / `POP <excluded>` | `POP <excluded>` / `POPA` | `SWAPA` / `SWAP <excluded>` |
+| 3 | `PUSHA` / `POP <excluded>` | `PUSH <excluded>` / `POPA` | `SWAPA` / `SWAP <excluded>` |
 | 2 | Individual `PUSH` per register | Individual `POP` per register | Individual `SWAP` per register |
 
 A single register is the native form (`PUSH BC`), so lists require at least two registers.
